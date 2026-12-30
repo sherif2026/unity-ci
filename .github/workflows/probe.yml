@@ -1,0 +1,34 @@
+name: unity-probe
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      IMAGE: unityci/editor:ubuntu-2022.3.60f1-base-4.0.0
+    steps:
+      - name: Runner facts
+        run: |
+          nproc; free -h; df -h /; docker --version
+      - name: Pull editor image
+        run: docker pull "$IMAGE"
+      - name: Editor binary and version
+        run: |
+          docker run --rm "$IMAGE" sh -lc 'ls -la /opt/unity/Editor | head -30'
+          docker run --rm "$IMAGE" /opt/unity/Editor/Unity -version 2>&1 | tail -20
+      - name: Batchmode license probe
+        run: |
+          docker run --rm "$IMAGE" /opt/unity/Editor/Unity -batchmode -quit -nographics -logFile - -createProject /tmp/probe 2>&1 | tail -150
+      - name: Manual activation file probe
+        run: |
+          mkdir -p alf
+          docker run --rm -v "$PWD/alf:/out" -w /out "$IMAGE" /opt/unity/Editor/Unity -batchmode -quit -nographics -createManualActivationFile -logFile - 2>&1 | tail -80
+          ls -la alf
+          head -c 400 alf/*.alf 2>/dev/null || echo "no alf produced"
